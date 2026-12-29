@@ -1,0 +1,50 @@
+/* JavaScriptCore stand-alone DOM fixture, no real device/files/network operations. */
+var html=readFile("index.html"), nodes={}, regs=[], calls=[], window=this;
+function assert(ok,m){if(!ok)throw Error(m);}
+function E(tag,id){this.tagName=tag;this.id=id||"";this.attrs={};this.children=[];this.handlers={};this.className="";this.value="";this.style={};this.disabled=false;this.textContent="";var self=this;this.classList={contains:function(c){return self.className.split(/\s+/).indexOf(c)>=0;},toggle:function(c,flag){var pieces=self.className.split(/\s+/).filter(function(x){return x&&x!==c;});if(flag)pieces.push(c);self.className=pieces.join(" ");}};}
+E.prototype.setAttribute=function(k,v){this.attrs[k]=String(v);};
+E.prototype.getAttribute=function(k){return this.attrs[k]===undefined?null:this.attrs[k];};
+E.prototype.removeAttribute=function(k){delete this.attrs[k];};
+E.prototype.appendChild=function(n){this.children.push(n);return n;};
+E.prototype.removeChild=function(n){this.children.splice(this.children.indexOf(n),1);};
+Object.defineProperty(E.prototype,"firstChild",{get:function(){return this.children[0]||null;}});
+E.prototype.addEventListener=function(n,fn){this.handlers[n]=fn;};
+E.prototype.focus=function(){};
+E.prototype.setSelectionRange=function(){};
+E.prototype.click=function(){if(this.handlers.click)this.handlers.click();};
+var rx=/<([a-zA-Z]+)(\s[^>]*|)>/g,m,attr;
+while((m=rx.exec(html))){var el=new E(m[1]),a=/([a-zA-Z0-9-]+)="([^"]*)"/g;while((attr=a.exec(m[2])))el.setAttribute(attr[1],attr[2]);el.id=el.getAttribute("id")||"";el.className=el.getAttribute("class")||"";el.value=el.getAttribute("value")||"";if(el.id)nodes[el.id]=el;regs.push(el);}
+window.addEventListener=function(){};nodes.stressMode.value="cpu";nodes.stressSeconds.value="5";nodes.dpType.value="Data";nodes.catalogType.value="all";nodes.fontSize.value="15";
+var document={documentElement:new E("html"),getElementById:function(id){return nodes[id];},createElement:function(tag){return new E(tag);},querySelectorAll:function(sel){if(sel==="#sleepChoices input:checked")return[];if(sel.charAt(0)===".")return regs.filter(function(el){return el.classList.contains(sel.slice(1));});if(sel.charAt(0)==="[")return regs.filter(function(el){return el.getAttribute(sel.slice(1,-1))!==null;});return[];},addEventListener:function(){}};
+var navigator={language:"en-US"},localStorage={getItem:function(){return"auto";},setItem:function(){}};
+var chosen=["/tmp/EFI","/tmp/target","/tmp/new.kext","/tmp/new.aml","/tmp/config.plist","/tmp/ocvalidate"], p=[0];
+window.webkit={messageHandlers:{autooc:{postMessage:function(req){calls.push(req);var a=req.args,res=null,e=null;
+ if(req.op==="language")res={preferred:"be-BY",systemVersion:"macOS Test",architecture:"x86_64"};
+ else if(req.op==="choose")res=[chosen[p[0]++]];
+ else if(req.op==="run"&&a.backend==="hardware")res={devices:[{name:"AX200",summary:"PCI",properties:[{name:"ID",value:"8086:2723"}],groups:[{name:"Wi-Fi",options:[{name:"itlwm",detail:"Test"}]}]}],notes:["test"]};
+ else if(req.op==="run")res=(a.arguments[0]==="build"?{output:"/tmp/target/AutoOC/EFI",actions:["test"]}:{actions:["test"]});
+ else if(req.op==="plistRead")res="<plist><dict><key>ACPI</key></dict></plist>";
+ else if(req.op==="plistCopy")res="/tmp/copy.plist";
+ else if(req.op==="ocvalidate")res={status:0,text:"ok"};
+ else if(req.op==="sleepFix")res={path:"/tmp/sleep"};
+ else if(req.op==="sleep")res={recommendations:["test"]};
+ else if(req.op==="stress")res={mode:a.mode,seconds:a.seconds,completed:true};
+ else if(req.op==="export")res="/tmp/report."+a.format;
+ else if(req.op==="disks")res={volumes:[{path:"/Volumes/FAT",name:"FAT",format:"FAT32",efi:true}]};
+ else if(req.op==="graphics")res=["Metal: pass"];
+ else if(req.op==="listAssets")res=[{id:1,name:"OpenCore-RELEASE.zip",size:5,digest:"sha256:test"}];
+ else if(req.op==="download")res={path:"/tmp/OpenCore-RELEASE.zip",sha256:"test",verified:true};
+ window.autoocResponse(req.id,res,e);}}}};
+eval(readFile("legacy_localizations.js"));eval(readFile("legacy_catalog.js"));eval(readFile("legacy.js"));
+assert(document.documentElement.lang==="be","preferred string -> Belarusian");
+assert(nodes.catalogList.children.length>0,"catalog rendered");
+nodes.chooseEFI.click();nodes.chooseOutput.click();nodes.addKext.click();nodes.addAML.click();
+nodes.preview.click();assert(!nodes.build.disabled,"preview enables build");nodes.build.click();assert(!nodes.revealBuild.disabled,"built output reveal enabled");
+nodes.exportRTF.click();assert(calls[calls.length-1].args.format==="rtf","RTF export request");
+var scanButtons=regs.filter(function(e){return e.classList.contains("scan");});scanButtons[0].click();assert(nodes.deviceList.children.length===1,"hardware rendered");
+nodes.sleep.click();assert(calls[calls.length-1].op==="sleep","sleep bridge");
+var prior=calls.length;nodes.stressRun.click();assert(calls.length===prior,"stress requires explicit consent");nodes.stressConsent.checked=true;nodes.stressConsent.handlers.change();nodes.stressRun.click();assert(calls[calls.length-1].op==="stress"&&calls[calls.length-1].args.seconds===5,"stress bridge consent and duration");assert(!nodes.stressConsent.checked,"consent reset");
+nodes.gpu.click();assert(calls[calls.length-1].op==="graphics","GPU diagnostics");
+nodes.openConfig.click();assert(!nodes.xmlEditor.disabled,"config loaded");nodes.pickValidator.click();nodes.validateConfig.click();assert(calls[calls.length-1].op==="ocvalidate","ocvalidate");
+nodes.scanDisks.click();assert(nodes.volumes.children.length===1,"disk list");
+print("Legacy DOM/bridge fixture PASS ("+calls.length+" requests; no real external actions).");
